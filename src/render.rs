@@ -631,15 +631,13 @@ fn render_frame_internal(
                             (streak_color[2] as f64 * blend + plumage_dk[2] as f64 * (1.0 - blend)) as u8,
                             255,
                         ]
-                    } else if !is_ultraviolet_milestone
-                        && !dev.language_shares.is_empty()
+                    } else if !dev.language_shares.is_empty()
                         && sample_x > center_x * 1.15
                         && hash_b < 0.55
                     {
-                        // Carry programming language accents onto the right/far wing as well
                         let lang_idx = (get_hash(dev.identity_seed ^ 0x444, sx as usize, sy_union as usize) * 3.0).floor() as usize;
                         let lc = lang_colors[lang_idx.clamp(0, 2)];
-                        let blend = 0.28;
+                        let blend = if is_ultraviolet_milestone { 0.22 } else { 0.28 };
                         [
                             (lc[0] as f64 * blend + plumage_dk[0] as f64 * (1.0 - blend)) as u8,
                             (lc[1] as f64 * blend + plumage_dk[1] as f64 * (1.0 - blend)) as u8,
@@ -654,21 +652,36 @@ fn render_frame_internal(
                 'W' => if is_ultraviolet_milestone { [90, 215, 255, 255] } else { [255, 255, 255, 255] },
                 'H' | 'S' => beak,
                 'D' => {
-                    if is_ultraviolet_milestone {
-                        let h = get_hash(dev.identity_seed, sx as usize, sy_union as usize);
-                        if h < 0.45 { [64, 152, 245, 255] } else { [112, 58, 224, 255] }
-                    } else {
-                        let hash = get_hash(dev.identity_seed, sx as usize, sy_union as usize);
-                        let lang_idx = (hash * 3.0).floor() as usize;
-                        let mut lc = lang_colors[lang_idx.clamp(0, 2)];
+                    let hash = get_hash(dev.identity_seed, sx as usize, sy_union as usize);
+                    let lang_idx = (hash * 3.0).floor() as usize;
+                    let lc = lang_colors[lang_idx.clamp(0, 2)];
 
-                        let brightness = (0.3 * lc[0] as f64 + 0.59 * lc[1] as f64 + 0.11 * lc[2] as f64) / 255.0;
+                    if is_ultraviolet_milestone {
+                        let uv_base = if hash < 0.45 {
+                            [64, 152, 245, 255]
+                        } else {
+                            [112, 58, 224, 255]
+                        };
+                        if !dev.language_shares.is_empty() {
+                            let blend = 0.30;
+                            [
+                                (lc[0] as f64 * blend + uv_base[0] as f64 * (1.0 - blend)) as u8,
+                                (lc[1] as f64 * blend + uv_base[1] as f64 * (1.0 - blend)) as u8,
+                                (lc[2] as f64 * blend + uv_base[2] as f64 * (1.0 - blend)) as u8,
+                                255,
+                            ]
+                        } else {
+                            uv_base
+                        }
+                    } else {
+                        let mut blended_lc = lc;
+                        let brightness = (0.3 * blended_lc[0] as f64 + 0.59 * blended_lc[1] as f64 + 0.11 * blended_lc[2] as f64) / 255.0;
                         let blend = 0.25 + 0.10 * brightness;
 
-                        lc[0] = (lc[0] as f64 * blend + plumage_dk[0] as f64 * (1.0 - blend)) as u8;
-                        lc[1] = (lc[1] as f64 * blend + plumage_dk[1] as f64 * (1.0 - blend)) as u8;
-                        lc[2] = (lc[2] as f64 * blend + plumage_dk[2] as f64 * (1.0 - blend)) as u8;
-                        lc
+                        blended_lc[0] = (blended_lc[0] as f64 * blend + plumage_dk[0] as f64 * (1.0 - blend)) as u8;
+                        blended_lc[1] = (blended_lc[1] as f64 * blend + plumage_dk[1] as f64 * (1.0 - blend)) as u8;
+                        blended_lc[2] = (blended_lc[2] as f64 * blend + plumage_dk[2] as f64 * (1.0 - blend)) as u8;
+                        blended_lc
                     }
                 }
                 '.' => {

@@ -1,0 +1,18 @@
+git-raven
+Copyright (c) 2026 Rod Geryk Navarro (@Rodgerss111)
+
+This project is a derivative work based on `git-koi` by Anthony Yalong
+(https://github.com/yalongwastaken/git-koi), originally licensed under the MIT
+License (Copyright (c) 2026 Anthony Yalong).
+
+Upstream `git-koi` contributions:
+- Core Rust pipeline architecture, GitHub CLI snapshot collection, history
+  validation, language share/color derivation, and behavior/motion foundations.
+
+`git-raven` modifications and additions by Rod Geryk Navarro (@Rodgerss111):
+- Custom raven sprite frames, wing/plumage rendering, and language color
+  mapping across wings and aura.
+- Annual contribution milestones (Ultraviolet Vision at 100+ and Golden
+  milestone at 300+ with automatic calendar-year reset) and 5-day streak
+  peak-performance behavior/aura rendering.
+- Repository profile workflow and rendering configuration for Rodgerss111/raven.
