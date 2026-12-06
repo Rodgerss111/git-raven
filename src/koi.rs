@@ -22,6 +22,10 @@ pub struct KoiDevelopment {
     pub language_colors: BTreeMap<String, Option<LanguageColor>>,
     /// Unweighted contributions available to the renderer's growth curve.
     pub total_contributions: u64,
+    /// Contributions in the observation date's calendar year.
+    pub annual_contributions: u64,
+    /// Consecutive active days ending on the observation date.
+    pub active_day_streak: u32,
     /// The date every time-based measurement is taken against.
     pub observed_on: NaiveDate,
     /// The longest and the most recent weekly streaks.
@@ -108,6 +112,8 @@ pub fn derive_koi_development(
         language_shares,
         language_colors,
         total_contributions: contribution_summary.total_contributions,
+        annual_contributions: contribution_summary.daily_counts.range(NaiveDate::from_ymd_opt(contribution_summary.observed_on.year(), 1, 1).expect("valid year")..=contribution_summary.observed_on).map(|(_, &count)| u64::from(count)).sum(),
+        active_day_streak: contribution_summary.daily_counts.values().rev().take_while(|&&count| count > 0).count() as u32,
         observed_on: contribution_summary.observed_on,
         streaks: calculate_streak_development(&contribution_summary),
         recent_activity: measure_recent_activity(&contribution_summary),

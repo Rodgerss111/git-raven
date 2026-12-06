@@ -154,10 +154,12 @@ fn render_day(snapshot_path: &Path, koi_body: KoiBody) -> Result<RenderedDay, St
     let png_bytes = encode_png(&render_koi(&koi_development, koi_body))
         .map_err(|encoding_error| encoding_error.to_string())?;
     let caption = format!(
-        "{} for {}, {} body",
+        "{} for {}, {} body (year: {}, streak: {}d)",
         describe_behavior(behavior),
         koi_development.observed_on,
-        name_body(koi_body)
+        name_body(koi_body),
+        koi_development.annual_contributions,
+        koi_development.active_day_streak,
     );
     let preview_html = encode_preview_html(&caption);
     Ok(RenderedDay {

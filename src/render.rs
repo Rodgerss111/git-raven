@@ -428,14 +428,14 @@ fn get_language_colors(dev: &KoiDevelopment, color_fraction: f64) -> [[u8; 4]; 3
 
     let pale = 200.0;
     let f = color_fraction.clamp(0.0, 1.0);
-    
+
     for (i, c) in colors.iter_mut().enumerate() {
         let mix = match i {
             0 => (f / 0.15).clamp(0.0, 1.0),
             1 => ((f - 0.15) / 0.45).clamp(0.0, 1.0),
             _ => ((f - 0.60) / 0.40).clamp(0.0, 1.0),
         };
-        
+
         c[0] = (c[0] as f64 * mix + pale * (1.0 - mix)) as u8;
         c[1] = (c[1] as f64 * mix + pale * (1.0 - mix)) as u8;
         c[2] = (c[2] as f64 * mix + pale * (1.0 - mix)) as u8;
@@ -468,13 +468,16 @@ pub fn render_swim_frame(
     let normalized = frame_index as f64 / loop_frames as f64;
     let swim_pose = calculate_swim_pose(behavior, frame_index);
 
-    let flap_rate = match behavior {
+    let mut flap_rate: f64 = match behavior {
         Behavior::DeepRest => 0.0,
         Behavior::Rest => 1.0,
         Behavior::Cruise => 4.0,
         Behavior::SurfaceFeeding => 3.0,
         Behavior::Dart => 8.0,
     };
+    if koi_development.active_day_streak >= 5 {
+        flap_rate = flap_rate.max(10.0);
+    }
 
     render_frame_internal(koi_development, koi_body, &swim_pose, normalized * flap_rate)
 }
@@ -506,31 +509,49 @@ fn render_frame_internal(
         }
     }
 
-    let streak_color = match body {
-        KoiBody::Asagi | KoiBody::Gold => [240, 96, 79, 255],
-        _ => [254, 174, 52, 255],
+    let is_golden_milestone = dev.annual_contributions >= 300;
+    let is_ultraviolet_milestone = !is_golden_milestone && dev.annual_contributions >= 100;
+    let is_peak_streak = dev.active_day_streak >= 5;
+
+    let streak_color = if is_ultraviolet_milestone {
+        [102, 152, 255, 255]
+    } else {
+        match body {
+            KoiBody::Asagi | KoiBody::Gold => [240, 96, 79, 255],
+            _ => [254, 174, 52, 255],
+        }
     };
 
-    let (mut outline, mut plumage_dk, mut plumage_base, beak) = get_body_palette(body);
-
-    let is_golden_milestone = dev.total_contributions >= 500 && streak_marks.streak_fin_strength >= 0.95;
-    
+    let (mut outline, mut plumage_dk, mut plumage_base, mut beak) = get_body_palette(body);
     if is_golden_milestone {
-        outline = [75, 55, 15, 255];
-        plumage_dk = [150, 115, 25, 255];
-        plumage_base = [235, 190, 50, 255];
+        outline = [145, 105, 20, 255];
+        plumage_dk = [218, 165, 32, 255];
+        plumage_base = [255, 215, 65, 255];
+        beak = [185, 140, 45, 255];
+    } else if is_ultraviolet_milestone {
+        // Deep indigo, royal violet, and steel/cobalt tones for a bold, masculine UV look
+        outline = [36, 22, 118, 255];
+        plumage_dk = [86, 42, 205, 255];
+        plumage_base = [132, 68, 232, 255];
+        beak = [52, 112, 235, 255];
     }
+
+    let aura_base_color = if is_golden_milestone {
+        [255, 242, 165, 255]
+    } else {
+        [lang_colors[2][0], lang_colors[2][1], lang_colors[2][2], 255]
+    };
 
     let raw_phase = _flap_progress.rem_euclid(1.0);
     let animation_phase = raw_phase - (raw_phase * TAU).sin() * 0.12;
     let exact_phase = animation_phase * 6.0;
-    
+
     let sprite_idx = exact_phase.floor() as usize % 6;
     let next_idx = (sprite_idx + 1) % 6;
     let fract = exact_phase.fract();
 
     let sprite = &RAVEN_FRAMES[sprite_idx];
-    
+
     let c0 = compute_centroid(sprite);
     let c1 = compute_centroid(&RAVEN_FRAMES[next_idx]);
     let center_x = c0.0 * (1.0 - fract) + c1.0 * fract;
@@ -551,16 +572,16 @@ fn render_frame_internal(
             (angle_radians.cos() * radius, angle_radians.sin() * radius)
         }
         Course::Hover { drift_pixels, .. } => (
-            drift_pixels[0].clamp(-max_radius, max_radius), 
-            drift_pixels[1].clamp(-max_radius, max_radius)
+            drift_pixels[0].clamp(-max_radius, max_radius),
+            drift_pixels[1].clamp(-max_radius, max_radius),
         ),
     };
 
-    let streak_vitality = 1.0 + streak_marks.streak_fin_strength;
+    let streak_vitality = 1.0 + streak_marks.streak_fin_strength + if is_peak_streak { 0.25 } else { 0.0 };
     let breathing_bob = pose.wave_strength * pose.wave_phase_radians.sin() * 2.5;
     let flight_bob = (animation_phase * TAU - TAU / 4.0).sin() * (3.0 + 2.0 * growth_fraction) * streak_vitality;
 
-    let bank_lean_vertical = (drift_x / max_radius) * 4.0;
+    let bank_lean_vertical = (drift_x / max_radius) * if is_peak_streak { 5.5 } else { 4.0 };
     let pose_center = [
         FRAME_WIDTH_PIXELS as f64 / 2.0 + drift_x,
         FRAME_HEIGHT_PIXELS as f64 / 2.0 + drift_y + breathing_bob - flight_bob + bank_lean_vertical,
@@ -570,20 +591,18 @@ fn render_frame_internal(
     let start_y = pose_center[1] - center_y * scale_y;
 
     let mut rgba_pixels = vec![[0; 4]; (FRAME_WIDTH_PIXELS * FRAME_HEIGHT_PIXELS) as usize];
+    let pulse = 0.85 + 0.15 * (animation_phase * TAU).sin();
 
     for py in 0..FRAME_HEIGHT_PIXELS {
         for px in 0..FRAME_WIDTH_PIXELS {
             let fx = px as f64 - start_x;
             let fy = py as f64 - start_y;
 
-            // REMOVED the restrictive 'if fx >= 0.0 && fy >= 0.0' bounding box optimization. 
-            // The engine now safely processes coordinates dynamically shifted below start_x (fx < 0)
-            // due to aerodynamic banking, completely preventing the beak/feathers from getting chopped.
             let bank_lean_horizontal = (fy - center_y * scale_y) * (drift_x / max_radius) * 0.12;
-            
+
             let sample_x = (fx - bank_lean_horizontal) / scale_x;
             let sample_y = fy / scale_y;
-            
+
             let sx = sample_x.floor() as isize;
             let sy_union = sample_y.floor() as isize;
 
@@ -603,78 +622,127 @@ fn render_frame_internal(
                 'K' => outline,
                 'B' => {
                     let sparse_threshold = 0.30 * streak_marks.streak_fin_strength;
-                    if streak_marks.streak_fin_strength > 0.0 && get_hash(dev.identity_seed ^ 0x999, sx as usize, sy_union as usize) < sparse_threshold {
-                        let blend = 0.20;
+                    let hash_b = get_hash(dev.identity_seed ^ 0x999, sx as usize, sy_union as usize);
+                    if streak_marks.streak_fin_strength > 0.0 && hash_b < sparse_threshold {
+                        let blend = 0.25;
                         [
                             (streak_color[0] as f64 * blend + plumage_dk[0] as f64 * (1.0 - blend)) as u8,
                             (streak_color[1] as f64 * blend + plumage_dk[1] as f64 * (1.0 - blend)) as u8,
                             (streak_color[2] as f64 * blend + plumage_dk[2] as f64 * (1.0 - blend)) as u8,
-                            255
+                            255,
+                        ]
+                    } else if !is_ultraviolet_milestone
+                        && !dev.language_shares.is_empty()
+                        && sample_x > center_x * 1.15
+                        && hash_b < 0.55
+                    {
+                        // Carry programming language accents onto the right/far wing as well
+                        let lang_idx = (get_hash(dev.identity_seed ^ 0x444, sx as usize, sy_union as usize) * 3.0).floor() as usize;
+                        let lc = lang_colors[lang_idx.clamp(0, 2)];
+                        let blend = 0.28;
+                        [
+                            (lc[0] as f64 * blend + plumage_dk[0] as f64 * (1.0 - blend)) as u8,
+                            (lc[1] as f64 * blend + plumage_dk[1] as f64 * (1.0 - blend)) as u8,
+                            (lc[2] as f64 * blend + plumage_dk[2] as f64 * (1.0 - blend)) as u8,
+                            255,
                         ]
                     } else {
                         plumage_dk
                     }
                 }
                 'C' => plumage_base,
-                'W' => [255, 255, 255, 255],
+                'W' => if is_ultraviolet_milestone { [90, 215, 255, 255] } else { [255, 255, 255, 255] },
                 'H' | 'S' => beak,
                 'D' => {
-                    let hash = get_hash(dev.identity_seed, sx as usize, sy_union as usize);
-                    let lang_idx = (hash * 3.0).floor() as usize;
-                    let mut lc = lang_colors[lang_idx.clamp(0, 2)];
+                    if is_ultraviolet_milestone {
+                        let h = get_hash(dev.identity_seed, sx as usize, sy_union as usize);
+                        if h < 0.45 { [64, 152, 245, 255] } else { [112, 58, 224, 255] }
+                    } else {
+                        let hash = get_hash(dev.identity_seed, sx as usize, sy_union as usize);
+                        let lang_idx = (hash * 3.0).floor() as usize;
+                        let mut lc = lang_colors[lang_idx.clamp(0, 2)];
 
-                    let brightness = (0.3 * lc[0] as f64 + 0.59 * lc[1] as f64 + 0.11 * lc[2] as f64) / 255.0;
-                    let blend = 0.25 + 0.10 * brightness;
+                        let brightness = (0.3 * lc[0] as f64 + 0.59 * lc[1] as f64 + 0.11 * lc[2] as f64) / 255.0;
+                        let blend = 0.25 + 0.10 * brightness;
 
-                    lc[0] = (lc[0] as f64 * blend + plumage_dk[0] as f64 * (1.0 - blend)) as u8;
-                    lc[1] = (lc[1] as f64 * blend + plumage_dk[1] as f64 * (1.0 - blend)) as u8;
-                    lc[2] = (lc[2] as f64 * blend + plumage_dk[2] as f64 * (1.0 - blend)) as u8;
-                    lc
+                        lc[0] = (lc[0] as f64 * blend + plumage_dk[0] as f64 * (1.0 - blend)) as u8;
+                        lc[1] = (lc[1] as f64 * blend + plumage_dk[1] as f64 * (1.0 - blend)) as u8;
+                        lc[2] = (lc[2] as f64 * blend + plumage_dk[2] as f64 * (1.0 - blend)) as u8;
+                        lc
+                    }
                 }
                 '.' => {
                     let mut bg_color = [0, 0, 0, 0];
                     let dx = sample_x - center_x;
                     let dy = sample_y - center_y;
                     let dist = (dx * dx + dy * dy).sqrt();
-                    
-                    if dist > 8.0 && dist < 35.0 && !dev.language_shares.is_empty() && streak_marks.streak_fin_strength > 0.05 {
-                        let max_particles = (12.0 * streak_marks.streak_fin_strength).ceil() as usize;
-                        
-                        for i in 0..max_particles {
+
+                    if is_peak_streak && dist < 38.0 {
+                        let radial_falloff = (1.0 - dist / 38.0).powi(2) * pulse;
+                        let bg_hash = get_hash(dev.identity_seed ^ 0x5A17, px as usize, py as usize);
+                        if bg_hash < radial_falloff * 0.55 {
+                            let glow_brightness = (0.35 + 0.65 * radial_falloff).clamp(0.25, 1.0);
+                            bg_color = [
+                                (aura_base_color[0] as f64 * glow_brightness) as u8,
+                                (aura_base_color[1] as f64 * glow_brightness) as u8,
+                                (aura_base_color[2] as f64 * glow_brightness) as u8,
+                                255,
+                            ];
+                        }
+                    }
+
+                    let effective_aura_strength = if is_peak_streak {
+                        streak_marks.streak_fin_strength.max(1.0)
+                    } else {
+                        streak_marks.streak_fin_strength
+                    };
+
+                    if dist > 6.0
+                        && dist < 38.0
+                        && (!dev.language_shares.is_empty() || is_golden_milestone || is_peak_streak)
+                        && effective_aura_strength > 0.05
+                    {
+                        let max_particles = if is_peak_streak {
+                            18
+                        } else {
+                            (12.0 * effective_aura_strength).ceil() as usize
+                        };
+                        let trail_steps: usize = if is_peak_streak { 4 } else { 1 };
+
+                        'particle_loop: for i in 0..max_particles {
                             let h1 = get_hash(dev.identity_seed ^ 111, i, 1);
                             let h2 = get_hash(dev.identity_seed ^ 222, i, 2);
                             let h3 = get_hash(dev.identity_seed ^ 333, i, 3);
-                            
+
                             let radius_x = 18.0 + h1 * 12.0;
-                            let radius_y = 10.0 + h2 * 8.0; 
+                            let radius_y = 10.0 + h2 * 8.0;
                             let speed = if h2 > 0.5 { 1.0 } else { -1.0 } * (0.8 + h3 * 0.5);
                             let offset = h1 * TAU;
-                            
-                            let t = animation_phase * TAU * speed + offset;
-                            
-                            let p_x = center_x + t.sin() * radius_x;
-                            let p_y = center_y + (t * 2.0).sin() * radius_y;
-                            
-                            if (sample_x - p_x).hypot(sample_y - p_y) < 0.8 {
-                                let aura_color = if is_golden_milestone {
-                                    [255, 245, 180, 255] 
-                                } else {
-                                    [lang_colors[2][0], lang_colors[2][1], lang_colors[2][2], 255]
-                                };
-                                
-                                let brightness = (1.0 - (dist - 8.0) / 32.0).clamp(0.3, 1.0);
-                                bg_color = [
-                                    (aura_color[0] as f64 * brightness) as u8,
-                                    (aura_color[1] as f64 * brightness) as u8,
-                                    (aura_color[2] as f64 * brightness) as u8,
-                                    255
-                                ];
-                                break;
+
+                            for step in 0..trail_steps {
+                                let trail_lag = step as f64 * 0.045;
+                                let t = (animation_phase - trail_lag) * TAU * speed + offset;
+
+                                let p_x = center_x + t.sin() * radius_x;
+                                let p_y = center_y + (t * 2.0).sin() * radius_y;
+                                let hit_radius = if is_peak_streak { 0.95 - step as f64 * 0.15 } else { 0.8 };
+
+                                if (sample_x - p_x).hypot(sample_y - p_y) < hit_radius {
+                                    let trail_fade = 1.0 - (step as f64 / trail_steps as f64) * 0.55;
+                                    let brightness = ((1.0 - (dist - 6.0) / 34.0) * trail_fade * pulse).clamp(0.25, 1.0);
+                                    bg_color = [
+                                        (aura_base_color[0] as f64 * brightness) as u8,
+                                        (aura_base_color[1] as f64 * brightness) as u8,
+                                        (aura_base_color[2] as f64 * brightness) as u8,
+                                        255,
+                                    ];
+                                    break 'particle_loop;
+                                }
                             }
                         }
                     }
                     bg_color
-                },
+                }
                 _ => [0, 0, 0, 0],
             };
 
@@ -686,12 +754,14 @@ fn render_frame_internal(
                 let hash = get_hash(dev.identity_seed, sx as usize, sy_union as usize);
                 let lighting_angle = (animation_phase * TAU + TAU / 2.0).cos().max(0.0);
                 let dynamic_glimmer = streak_marks.glimmer_strength * (0.05 + 0.15 * lighting_angle);
-                
+
                 if hash < dynamic_glimmer {
                     color = if is_golden_milestone {
-                        [255, 255, 255, 255] 
+                        [255, 255, 255, 255]
+                    } else if is_ultraviolet_milestone {
+                        [110, 205, 255, 255]
                     } else {
-                        [140, 160, 220, 255] 
+                        [140, 160, 220, 255]
                     };
                 }
             }
@@ -718,7 +788,7 @@ fn render_frame_internal(
         for pixel in rgba_pixels.iter_mut() {
             if pixel[3] > 0 {
                 let edge_haze = if pixel[0] <= 20 && pixel[1] <= 20 && pixel[2] <= 20 { haze * 0.5 } else { haze };
-                
+
                 pixel[0] = (pixel[0] as f64 * (1.0 - edge_haze) + ambient_sky[0] as f64 * edge_haze).round() as u8;
                 pixel[1] = (pixel[1] as f64 * (1.0 - edge_haze) + ambient_sky[1] as f64 * edge_haze).round() as u8;
                 pixel[2] = (pixel[2] as f64 * (1.0 - edge_haze) + ambient_sky[2] as f64 * edge_haze).round() as u8;

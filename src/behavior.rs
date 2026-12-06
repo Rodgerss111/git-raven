@@ -35,6 +35,7 @@ const DAYS_PER_WEEK: usize = 7;
 ///
 /// | Behavior | When the observation date |
 /// | --- | --- |
+/// | Dart | has an active daily streak of 5 or more days |
 /// | Deep rest | ends DEEP_REST_QUIET_DAYS or more quiet days |
 /// | Rest | ends REST_QUIET_DAYS or more quiet days |
 /// | Surface feeding | is the first day with contributions in its Monday-Sunday week |
@@ -48,6 +49,10 @@ const DAYS_PER_WEEK: usize = 7;
 /// and the koi darts at most one day a week beyond milestones. This reads no clock
 /// and changes no growth, colors, or marks.
 pub fn select_behavior(koi_development: &KoiDevelopment) -> Behavior {
+    if koi_development.active_day_streak >= 5 {
+        return Behavior::Dart;
+    }
+
     let recent_activity = &koi_development.recent_activity;
     if recent_activity.quiet_day_count >= DEEP_REST_QUIET_DAYS {
         Behavior::DeepRest
