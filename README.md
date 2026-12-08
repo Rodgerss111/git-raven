@@ -50,17 +50,17 @@ When the raven is in flight, it emits an orbital, figure-8 particle aura.
 * **Dynamic Scaling:** The bird physically scales (`scale_x` and `scale_y`) as
   total lifetime contributions grow.
 * **Adaptive Behaviors:** Flight movement adapts to your activity data across
-  *Cruise*, *Hover*, *Surface Feeding*, *Deep Rest*, and *Dart*[cite: 19].
+  *Cruise*, *Hover*, *Surface Feeding*, *Deep Rest*, and *Dart*.
 * **Aerodynamic Banking:** As the raven moves across the `256x256` frame, it banks
-  and leans into turns while staying clamped inside the frame bounds[cite: 19].
+  and leans into turns while staying clamped inside the frame bounds.
 
 ### Plumage & Wing Coloration
 Wing and body feathers combine your base palette, daily streak texturing, and
 repository language colors across both wings:
 * **Base Plumage Palette:** Default dark charcoal plumage (`[35, 38, 42]` on the
-  black body) when below annual milestone thresholds[cite: 19].
+  black body) when below annual milestone thresholds.
 * **Streak-Injected Feather Texturing:** Active contribution streaks blend a
-  streak tint across feather pixels based on hash density and streak strength[cite: 19].
+  streak tint across feather pixels based on hash density and streak strength.
 * **Language-Derived Shading (Both Wings):** Programming language colors from your
   repository shares blend into feather markings and right/far-wing accents so your
   tech stack appears across both wings.
@@ -68,22 +68,22 @@ repository language colors across both wings:
 ## How It Works
 
 This project runs on GitHub Actions using the workflow token (`GITHUB_TOKEN`)
-for public contribution data[cite: 19]:
+for public contribution data:
 
 1. **Workflow Trigger:** GitHub Actions (`.github/workflows/raven.yml`) runs on its
-   configured schedule or manual dispatch[cite: 19].
+   configured schedule or manual dispatch.
 2. **Data Collection:** Fetches public account snapshot data (repositories,
-   languages, and daily contribution counts) using `GITHUB_TOKEN`[cite: 19].
+   languages, and daily contribution counts) using `GITHUB_TOKEN`.
 3. **Rust Rendering:** Computes lifetime totals, annual contributions, active
    streaks, behavior, and pixel frames, then outputs `koi.gif`, `koi.png`, and
-   `preview.html`[cite: 19].
+   `preview.html`.
 4. **Auto-Commit:** Commits the rendered output files to `output/` in this
-   repository[cite: 19].
+   repository.
 
 ## Embedding in Your Profile
 
 To display the live, self-updating raven on your GitHub profile, add this HTML
-block to your profile `README.md` (e.g., `Rodgerss111/Rodgerss111`)[cite: 19]:
+block to your profile `README.md`.
 
 ```html
 <div align="center">
